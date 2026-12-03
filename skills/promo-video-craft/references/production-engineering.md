@@ -42,9 +42,12 @@
 - **优先自然神经网络 TTS**（如 Gemini Flash TTS `v1beta`）：
   - 用英文编写清晰的导演提示词（语气、节奏、停顿感、开发者对话感），最后一行以 `Say the following:` 衔接中文逐字稿。
   - 男声常用清爽明快音色（如 `Puck`），女声常用利落知性音色（如 `Kore`），按视频气质选 1 个主讲人，**不要在 <30s 短片里硬拼双人对话**，也不要使用机械感强的传统朗读引擎。
-- **切分对齐铁律（实测波形 > 模型估算）**：
+- **切分对齐与多 Take 择优铁律（实测波形 > 模型估算）**：
   - 音频理解模型给出的逐句时间戳常存在 `100–350ms` 飘移。
-  - 拿到 `vo_48k.wav` 后，先转 48kHz 单声道并做峰值归一化（如 `-1.5 dBFS`），再用短窗 RMS 能量检测找出真实静音谷值区间，将每句实际起止毫秒反填回 `timeline.ts`——**让画面切场服从真实说话呼吸，而不是逼人声去迁就死板帧号**。
+  - 拿到 `vo_48k.wav` 后，先转 48kHz 单声道并做峰值归一化（如 `-1.5 dBFS`），再用短窗 RMS 能量检测找出真实静音谷值区间，必要时进一步测出**关键实词的起音时刻（word-onset，如英文品牌名或列举词）**反填回 `timeline.ts`——**让画面切场与弹入服从真实说话呼吸，而不是逼人声去迁就死板帧号**。
+  - 遇到中英混读易错词时，一次生成 `3–4` 个 Take 并验听择优，**优先选用无需变速（`atempo=1.0`）就自然合拍的 Take**；后期若只微调其中一句文案，可单句重录后无损拼接并平移后续时间轴，不必整篇重录。
+- **多 Agent 音频外包规格书（`scripts/task_audio.md`）**：
+  - 导演模型把配乐与拟音外包给执行模型时，不要只写“配一段科技感 BGM”，应写成简洁明确的任务书：指明动态读取 `cues.json` 与 `vo_48k.wav`、主调与和弦进行、按 `scenes` 区分前奏/主段/尾声编曲、每种 Foley 拟音（如 `pop / suck / land / slam / lock / deal / ding / star`）的频段与时长、人声侧链压低 dB 数及 R128 验收指标，一次到位减少返工。
 
 ---
 
@@ -71,20 +74,21 @@
 3. 无声渲染子帧中间片，像素格式用 `yuv444p`（保留色度边缘锐度）且开启低 CRF（如 `--crf 12`）。
 4. 用 FFmpeg 的 `tmix=frames=<SUB>:weights=...` + `select='not(mod(n\,<SUB>))'`（配合 `setpts=N/60/TB`）把连续 `SUB` 个子帧按快门权重混合成 1 帧 60fps 成品画面。
 
-### 独立封装避坑（色彩 + 零漂移）
-**不要让 Remotion 直接把 MP3/WAV 混进最终 MP4**：Remotion/Chromium 内置音频管线容易引入约 2–3 帧（~40ms）的 AAC priming 偏移，且默认可能写出全范围 `yuvj420p` 导致跨设备播放发灰发暗。
+### 独立封装避坑（真色彩矩阵转换 + 零漂移）
+**不要让 Remotion 直接把 MP3/WAV 混进最终 MP4**：Remotion/Chromium 内置音频管线容易引入约 2–3 帧（~40ms）的 AAC priming 偏移；同时 Remotion/swscale 输出的中间片往往是 **full-range BT.601 YUV**，如果最终封装只贴 `-color_primaries bt709` 元数据标签而不做像素级矩阵与色阶换算，深色暗位仍会发灰发飘。
 
-始终**无声渲染画面 `picture.mp4`**，再独立运行 FFmpeg 封装：
+始终**无声渲染画面 `picture.mp4`**，再独立运行 FFmpeg 做真正的 `bt601 pc → bt709 tv` 矩阵转换与封装：
 
 ```bash
 "$FFMPEG" -y \
   -i picture.mp4 \
   -i audio/mix_master.wav \
   -map 0:v:0 -map 1:a:0 \
+  -vf "scale=in_color_matrix=bt601:in_range=pc:out_color_matrix=bt709:out_range=tv,format=yuv420p" \
   -c:v libx264 -preset slow -crf 15 \
   -pix_fmt yuv420p \
-  -color_primaries bt709 -color_trc bt709 -colorspace bt709 \
-  -bsf:v h264_metadata=colour_primaries=1:transfer_characteristics=1:matrix_coefficients=1 \
+  -color_primaries bt709 -color_trc bt709 -colorspace bt709 -color_range tv \
+  -bsf:v h264_metadata=colour_primaries=1:transfer_characteristics=1:matrix_coefficients=1:video_full_range_flag=0 \
   -c:a aac -b:a 320k -ar 48000 -ac 2 \
   -movflags +faststart \
   -shortest \
@@ -106,7 +110,9 @@
 | Remotion 报原生二进制签名错误，或非登录 Shell 找不到 `npm`/`node` | `PATH` 命中了桌面应用自带的签名 Node（如 Electron/ChatGPT 应用内置 Node）或未加载 nvm | 执行命令前显式把标准 Node（如 `$HOME/.nvm/versions/node/<ver>/bin`）置于 `PATH` 最前 |
 | 终端提示 `ffmpeg: command not found` | macOS/容器未全局安装系统 `ffmpeg` | 使用项目虚拟环境内 `imageio-ffmpeg` 自带的二进制（如 `.venv/bin/ffmpeg` 或 `python -c "import imageio_ffmpeg; print(imageio_ffmpeg.get_ffmpeg_exe())"`） |
 | 音频脚本报 `ModuleNotFoundError: No module named 'scipy'` | 轻量 venv 仅装了 `numpy` | 全部滤波、包络与合成改用纯 `numpy` 实现 |
-| 调用 Gemini TTS SDK 报代理/SOCKS 连接异常 | Shell 环境变量里带了 `ALL_PROXY=socks5://...`，而 `google-genai` HTTP 客户端不兼容该 SOCKS 配置 | 仅在调用 TTS 命令前加 `ALL_PROXY=` 临时清空 SOCKS 变量（保留同端口 `HTTP_PROXY`/`HTTPS_PROXY`） |
+| 调用 Gemini TTS SDK 报代理/SOCKS 连接异常（如缺 `socksio`） | Shell 同时存在大写 `ALL_PROXY` 和小写 `all_proxy` 两个 SOCKS 环境变量，仅清空大写仍会被 `httpx` 读取小写变量 | 调用 TTS 命令前用 `env -u ALL_PROXY -u all_proxy ...` **同时卸载大小写 SOCKS 变量**（保留同端口 `HTTP_PROXY`/`HTTPS_PROXY`） |
+| 主力预览版 TTS 报 `429` 日配额耗尽 | 免费层部分预览版 TTS 每日请求额度较低（如 10 次/天） | 在同一 API Key 下平滑切换至同系可用 TTS 模型（如 `gemini-3.1-flash-tts-preview` / `gemini-2.5-flash-preview-tts`，复用相同音色名如 `Puck`）继续录制 |
+| 局部改词或改某一场后全片重渲太慢 | 每次修改都重跑整片 `6×/24×` 渲染 | 渲染脚本按段缓存中间片并支持 `--reuse-sub` / `--mux-only`，仅重渲改动片段后无损拼接 |
 | 密钥安全红线 | 调试时误打印 `.env` 或运行时 Token | **严禁**读取、回显、写入日志或把 `.env` / API Key / 运行时 Token 写进脚本或 Skill 文档 |
 | 浏览器截图文字发虚或中文字体回退丑陋 | 设备缩放比默认 1× 或未声明系统字体栈 | 采图强制 `deviceScaleFactor: 2` 或 `3`；CSS 显式指定 `"PingFang SC", "SF Pro Display", "Hiragino Sans GB", sans-serif` 与 `"SF Mono", ui-monospace, monospace` |
 | 隔离采图误杀用户正在用的服务 | 运行了全局重启/停止脚本或复用了默认数据目录 | 采图必须使用独立 `--port` 与 `/tmp/...` 独立数据目录，完成后仅关闭自己启动的 PID 并删除临时目录 |
