@@ -1,0 +1,4 @@
+interface:
+  display_name: "Promo Video Craft"
+  short_description: "Code-rendered short promo video production workflow"
+  default_prompt: "Use $promo-video-craft to plan, produce, and visually QA a fresh 60fps programmatic product promo video."

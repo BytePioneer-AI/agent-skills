@@ -16,6 +16,7 @@ npx skills add BytePioneer-AI/agent-skills
 npx skills add BytePioneer-AI/agent-skills --skill trim-cot-leakage
 npx skills add BytePioneer-AI/agent-skills --skill find-simplifications
 npx skills add BytePioneer-AI/agent-skills --skill lead-delegation
+npx skills add BytePioneer-AI/agent-skills --skill promo-video-craft
 ```
 
 ### 方式二：手动克隆并链接到全局目录
@@ -25,6 +26,7 @@ git clone https://github.com/BytePioneer-AI/agent-skills.git
 ln -s "$(pwd)/agent-skills/skills/trim-cot-leakage" ~/.agents/skills/trim-cot-leakage
 ln -s "$(pwd)/agent-skills/skills/find-simplifications" ~/.agents/skills/find-simplifications
 ln -s "$(pwd)/agent-skills/skills/lead-delegation" ~/.agents/skills/lead-delegation
+ln -s "$(pwd)/agent-skills/skills/promo-video-craft" ~/.agents/skills/promo-video-craft
 ```
 
 如需在原生 Codex 或 Claude Code 中共享，可继续软链至 `~/.codex/skills/` 或 `~/.claude/skills/`。
@@ -38,6 +40,7 @@ ln -s "$(pwd)/agent-skills/skills/lead-delegation" ~/.agents/skills/lead-delegat
 | **`trim-cot-leakage`** | 审查与清理、文档维护 | 审计并清理 AI 写完代码/PR 后残留在注释、JSDoc 和功能文档中的“推理过程泄漏”（如“本 PR 新增”“以前/不再”“失效草稿编号”“向评审者辩解”），保留真实不变量与实测边界。 | [SKILL.md](skills/trim-cot-leakage/SKILL.md) |
 | **`find-simplifications`** | 审查与清理、架构减法 | 默认只读的过度设计审计：通过区分生产语料与测试/文档语料取证，找出无生产调用方的导出接口、镜像表示、空扩展点与可替换轮子，并强制写出“最强反对理由”与兼容风险。 | [SKILL.md](skills/find-simplifications/SKILL.md) |
 | **`lead-delegation`** | 多 Agent 协作委派 | 以主导者身份拆解并委派开发/调研任务给其他 Agent（含任务文件模板与审查清单）：自己把模糊问题核实成事实、写清晰约束、严格审查与集成，让用户只做关键取舍。 | [SKILL.md](skills/lead-delegation/SKILL.md) · [任务模板](skills/lead-delegation/references/task-template.md) · [审查清单](skills/lead-delegation/references/review-checklist.md) |
+| **`promo-video-craft`** | 宣传短视频制作 | 代码驱动的高质感软件/开源产品宣传短片制作流：防撞车联网找参考、真机采图脱敏、省额度多 Agent 分工、单一时间轴声画零漂移工程、60fps 真运动模糊与强制静帧/成片视觉自检。 | [SKILL.md](skills/promo-video-craft/SKILL.md) · [创意防撞车](skills/promo-video-craft/references/creative-playbook.md) · [音画工程](skills/promo-video-craft/references/production-engineering.md) · [视觉自检](skills/promo-video-craft/references/qa-checklist.md) |
 
 ---
 
